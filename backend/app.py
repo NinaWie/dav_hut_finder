@@ -123,7 +123,7 @@ def availability_as_html(availability: pd.DataFrame, filtered_huts: pd.DataFrame
     ]
     # remove unnecessary columns and format
     result = (
-        all_huts_with_availability.set_index(["name", "altitude", "verein", "distance", "room_type"])
+        all_huts_with_availability.set_index(["name", "altitude", "verein", "room_type"])
         .swapaxes(1, 0)
         .drop(
             [
@@ -201,10 +201,6 @@ def submit():
 
     # Convert strings to floats and date string to datetime object
     filter_attributes = {
-        "start_lat": float(data["latitude"]),
-        "start_lon": float(data["longitude"]),
-        "min_distance": float(data["minDistance"]),
-        "max_distance": float(data["maxDistance"]),
         "min_altitude": float(data["minAltitude"]),
         "max_altitude": float(data["maxAltitude"]),
     }
@@ -213,7 +209,7 @@ def submit():
     check_date_str = data.get("date", None)
     # min_avail_spaces = int(data.get("minSpaces", 1))
 
-    # filter huts by distance from start etc
+    # Apply the requested filters across all huts.
     filtered_huts = filter_huts(huts, **filter_attributes)
     filtered_huts["link"] = filtered_huts["id"].apply(
         lambda x: f"https://www.hut-reservation.org/reservation/book-hut/{x}/wizard"
@@ -264,10 +260,6 @@ def multi_day_planning():
 
     # Convert strings to floats and date string to datetime object
     filter_attributes = {
-        "start_lat": float(data["latitude"]),
-        "start_lon": float(data["longitude"]),
-        "min_distance": float(data["minDistance"]),
-        "max_distance": float(data["maxDistance"]),
         "min_altitude": float(data["minAltitude"]),
         "max_altitude": float(data["maxAltitude"]),
     }
@@ -280,7 +272,7 @@ def multi_day_planning():
     availability_from_database = get_availability_for_dates(date_list, int(data["minSpaces"]))
     avail_per_date = availability_from_database.pivot(index="hut_id", columns="date", values="places_avail")
 
-    # filter huts by distance from start etc
+    # Apply the requested filters across all huts.
     filtered_huts = filter_huts(huts, **filter_attributes)
     filtered_hut_ids = filtered_huts["id"]
     avail_per_date = avail_per_date[avail_per_date.index.isin(filtered_hut_ids)]

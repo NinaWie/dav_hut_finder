@@ -1,9 +1,10 @@
-# Alpenverein hut finder
+# Alpmaniacs
 
 Filter huts in the alps by
-* distance from starting location
-* Public transport accessibility
+* hut altitude
 * Available places at a specific date
+
+Plan multi-day routes with hut availability and distance between huts.
 
 ## Single Day Mode
 

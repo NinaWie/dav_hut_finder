@@ -1,10 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import './App.css';
 import MapComponent from './MapComponent';
 import InputForm from './InputForm';
 import { Dialog, Box, DialogTitle, DialogContent, DialogActions, Button, Typography } from '@mui/material';
-import EmojiPeopleIcon from '@mui/icons-material/EmojiPeople';
-import InfoIcon from '@mui/icons-material/Info';
+import PrivacyPolicy from './PrivacyPolicy';
 
 const getDefaultDates = () => {
   const today = new Date();
@@ -21,17 +20,11 @@ const getDefaultDates = () => {
 
 
 function App() {
-  const [coordinates, setCoordinates] = useState(null);
   const [markers, setMarkers] = useState([]);
   const [routes, setRoutes] = useState([]);
-  const [openWelcomeDialog, setOpenWelcomeDialog] = useState(true);
   const [filterByDate, setFilterByDate] = useState(false);
   const defaultDates = getDefaultDates();
   const [formData, setFormData] = useState({
-    longitude: '10.72265625',
-    latitude: '47.170598236405986',
-    minDistance: '0',
-    maxDistance: '250',
     minAltitude: '0',
     maxAltitude: '4000',
     date: defaultDates.startDate,
@@ -47,21 +40,15 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [tabIndex, setTabIndex] = useState(0);
   const [openInfoDialog, setOpenInfoDialog] = useState(false);
+  const [openAboutDialog, setOpenAboutDialog] = useState(false);
+  const [openPrivacyDialog, setOpenPrivacyDialog] = useState(false);
 
   const handleTabChange = (event, newValue) => {
     setTabIndex(newValue);
   };
 
 
-  useEffect(() => {
-    if (tabIndex === 0 && formData.longitude && formData.latitude) {
-      fetchMarkers({ ...formData, filterByDate });
-    }
-  }, [formData]);
-
-  const fetchMarkers = (formData) => {
-    if (!formData.longitude || !formData.latitude) return;
-
+  const fetchMarkers = useCallback((formData) => {
     console.log('Fetching markers with data: ', formData);
 
     // Prepare data for submission
@@ -106,7 +93,13 @@ function App() {
       .catch((error) => {
         console.error('Error fetching markers:', error);
       });
-  };
+  }, [filterByDate]);
+
+  useEffect(() => {
+    if (tabIndex === 0) {
+      fetchMarkers(formData);
+    }
+  }, [formData, tabIndex, fetchMarkers]);
 
   const fetchMultiDayMarkers = (formData) => {
     setLoading(true);
@@ -133,10 +126,6 @@ function App() {
       });
   };
 
-  const handleCloseWelcomeDialog = () => {
-    setOpenWelcomeDialog(false);
-  };
-
   const handleFormSubmit = (newFormData, newFilterByDate, actionType) => {
     if (actionType === 'multiDay') {
       fetchMultiDayMarkers(newFormData);
@@ -147,20 +136,6 @@ function App() {
     }
   };
 
-
-  const handleMapClick = (latlng) => {
-    const newFormData = {
-      ...formData,
-      latitude: latlng.lat,
-      longitude: latlng.lng,
-    };
-
-    if (!filterByDate) {
-      delete newFormData.date;
-    }
-
-    setFormData(newFormData);
-  };
 
   const downloadRoutesAsCSV = () => {
     if (!routes || routes.length === 0) return;
@@ -244,9 +219,7 @@ function App() {
     <div className="App">
       <div className="container">
         <InputForm
-          coordinates={coordinates}
           formData={formData}
-          setFormData={setFormData}
           onSubmit={handleFormSubmit}
           filterByDate={filterByDate}
           loading={loading}
@@ -255,24 +228,32 @@ function App() {
           routes={routes}
           downloadRoutesAsCSV={downloadRoutesAsCSV}
           onOpenInfo={() => setOpenInfoDialog(true)}
+          onOpenAbout={() => setOpenAboutDialog(true)}
+          onOpenPrivacy={() => setOpenPrivacyDialog(true)}
         />
-        <Box flex={1} display="flex">
-          <MapComponent setCoordinates={setCoordinates} markers={markers} routes={routes} handleMapClick={handleMapClick} minSpaces={formData.minSpaces} radiusKm={Number(formData.maxDistance)}/>
+        <Box className="map-wrapper">
+          <MapComponent markers={markers} routes={routes} minSpaces={formData.minSpaces}/>
         </Box>
       </div>
-
-      <Dialog open={openWelcomeDialog} onClose={handleCloseWelcomeDialog}>
-        <DialogTitle>Welcome to the Hut Finder <EmojiPeopleIcon fontSize="large" /></DialogTitle>
+      <Dialog open={openAboutDialog} onClose={() => setOpenAboutDialog(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>About Alpmaniacs</DialogTitle>
         <DialogContent>
-          <Typography variant="body1">
-            Please click somewhere on the map. Optionally filter by date and hit submit to see which huts are available by date.
+          <Typography paragraph>
+            Alpmaniacs helps you plan trekking trips in the Alps. We regularly check hut availability on hut-reservation.org and bring the results together here.
+          </Typography>
+          <Typography paragraph>
+            Use Single-Day to explore huts and filter by altitude, available spaces, and date. Use Multi-Day to find itineraries with hut availability across several days.
           </Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={handleCloseWelcomeDialog} variant="contained" color="primary">
-            Got it!
-          </Button>
+          <Button onClick={() => setOpenAboutDialog(false)}>Close</Button>
         </DialogActions>
+      </Dialog>
+
+      <Dialog open={openPrivacyDialog} onClose={() => setOpenPrivacyDialog(false)} maxWidth="md" fullWidth scroll="paper">
+        <DialogTitle>Privacy policy</DialogTitle>
+        <DialogContent dividers><PrivacyPolicy /></DialogContent>
+        <DialogActions><Button onClick={() => setOpenPrivacyDialog(false)}>Close</Button></DialogActions>
       </Dialog>
 
       <Dialog open={openInfoDialog} onClose={() => setOpenInfoDialog(false)} maxWidth="sm" fullWidth>
