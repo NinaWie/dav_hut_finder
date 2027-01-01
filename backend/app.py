@@ -24,6 +24,9 @@ CORS(app, origins=["*", "null"])  # allowing any origin as well as localhost (nu
 # if set to true, check on the fly whether the huts are available (might take a while)
 # if false, load precomputed availability table
 ONLINE_AVAIL_CHECK = False
+# Full calendar refreshes currently run about once a month. Do not present older
+# rows left behind when a later scrape omits closed or unavailable dates.
+MAX_AVAILABILITY_AGE_DAYS = 35
 # db login for database
 DB_LOGIN_PATH = "db_login.json"
 # debug mode: directly return rendered html table
@@ -49,17 +52,43 @@ huts = gpd.read_file(os.path.join("data", "huts_database.geojson"))
 id_to_hut_name = huts.set_index("id")["name"].to_dict()
 
 
-def get_availability_for_dates(dates: list, min_places: int = 1) -> pd.DataFrame:
+def get_availability_for_dates(dates: list, min_places: int | None = 1) -> pd.DataFrame:
     """Get table with number of available places for each hut on a given date."""
     # create engine
     engine = create_engine("postgresql+psycopg2://", creator=get_con)
     # load availability
     date_str = "date='" + "' OR date='".join(dates) + "'"
+    places_filter = f"places_avail>={min_places} AND " if min_places is not None else ""
     availability = pd.read_sql(
-        f"SELECT hut_id, date, places_avail FROM hut_availability WHERE places_avail>={min_places} AND ({date_str})",
+        f"SELECT hut_id, date, places_avail FROM hut_availability "
+        f"WHERE {places_filter}({date_str}) "
+        f"AND last_updated >= CURRENT_DATE - INTERVAL '{MAX_AVAILABILITY_AGE_DAYS} days'",
         engine,
     )
     return availability
+
+
+def huts_without_calendar() -> set[int]:
+    """Read the scraper's list of huts for which no calendar was found."""
+    path = os.path.join("data", "not_in_system.json")
+    try:
+        with open(path, "r") as infile:
+            return set(json.load(infile))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return set()
+
+
+def availability_status(places: int, no_calendar: bool = False) -> str:
+    """Classify a freshly scraped value for the map."""
+    if no_calendar:
+        return "no_calendar"
+    if places == -2:  # '--' in the reservation calendar
+        return "not_bookable"
+    if places == 0:
+        return "booked_out"
+    if places > 0:
+        return "available"
+    return "unknown"
 
 
 @app.route("/")
@@ -223,7 +252,7 @@ def submit():
         check_date = check_date_datetime.strftime(DATE_FORMAT_OUT)
 
         # load availability (cannot preload it because it is updated daily)
-        availability = get_availability_for_dates([check_date])
+        availability = get_availability_for_dates([check_date], min_places=None)
 
         if DEBUG:
             return availability_as_html(availability, filtered_huts)
@@ -239,6 +268,10 @@ def submit():
         huts_filtered_and_available = filtered_huts.merge(availability, left_on="id", right_on="hut_id", how="left")
         # fill nans
         huts_filtered_and_available["places_avail"] = huts_filtered_and_available["places_avail"].fillna(-1)
+        no_calendar_ids = huts_without_calendar()
+        huts_filtered_and_available["availability_status"] = huts_filtered_and_available.apply(
+            lambda row: availability_status(row["places_avail"], row["id"] in no_calendar_ids), axis=1
+        )
         huts_filtered_and_available = huts_filtered_and_available.fillna("-")
         # huts_filtered_and_available = filtered_huts[filtered_huts["id"].isin(available_huts["hut_id"])]
         return json_response({"status": "success", "markers": table_to_dict(huts_filtered_and_available)})

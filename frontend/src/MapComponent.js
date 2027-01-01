@@ -15,13 +15,25 @@ let DefaultIcon = L.icon({
 
 L.Marker.prototype.options.icon = DefaultIcon;
 
-const getMarkerColor = (placesAvail, minSpaces) => {
+const getMarkerColor = (placesAvail, minSpaces, status) => {
   if (placesAvail == null) return 'blue';      // Availability was not requested
+  if (status === 'no_calendar' || status === 'not_bookable' || status === 'unknown') return 'grey';
   if (placesAvail < 0) return 'grey';         // No data or unknown availability
   const minimum = Number(minSpaces);
   if (placesAvail >= minimum + 5) return 'green';
   if (placesAvail >= minimum) return 'orange';
   return 'red';
+};
+
+const getAvailabilityLabel = (marker) => {
+  switch (marker.availability_status) {
+    case 'no_calendar': return 'No calendar found on hut-reservation.org';
+    case 'not_bookable': return 'Not bookable online for this date (--)';
+    case 'booked_out': return 'Booked out (0 beds available)';
+    case 'unknown': return 'Availability unknown';
+    case 'available': return `${marker.places_avail} beds available`;
+    default: return marker.places_avail < 0 ? 'Availability unknown' : `${marker.places_avail} beds available`;
+  }
 };
 
 const createCustomMarker = (color) => {
@@ -43,8 +55,8 @@ const MapComponent = ({ markers, routes, minSpaces }) => {
     ? [
         { color: 'green', label: `${minimum + 5}+ beds available` },
         { color: 'orange', label: `${minimum}–${minimum + 4} beds available` },
-        { color: 'red', label: `Fewer than ${minimum} beds` },
-        { color: 'grey', label: 'No availability reported' },
+        { color: 'red', label: minimum > 1 ? `Fewer than ${minimum} beds` : 'Booked out' },
+        { color: 'grey', label: 'Not bookable' },
       ]
     : [{ color: 'blue', label: 'Availability not checked' }];
 
@@ -82,7 +94,7 @@ const MapComponent = ({ markers, routes, minSpaces }) => {
       />
 
       {markers.map((marker) => {
-          const markerColor = getMarkerColor(marker.places_avail, minSpaces);  // Define color logic
+          const markerColor = getMarkerColor(marker.places_avail, minSpaces, marker.availability_status);
           const customIcon = createCustomMarker(markerColor);
 
           return (
@@ -100,7 +112,7 @@ const MapComponent = ({ markers, routes, minSpaces }) => {
                       {marker.places_avail !== undefined && (
                           <>
                               <br />
-                              Available Beds: {marker.places_avail < 0 ? 'N/A' : marker.places_avail}
+                              Availability: {getAvailabilityLabel(marker)}
                           </>
                       )}
                       {marker.link && (
@@ -112,7 +124,7 @@ const MapComponent = ({ markers, routes, minSpaces }) => {
                                   rel="noopener noreferrer"
                                   style={{ color: 'blue', textDecoration: 'underline' }}
                               >
-                                  Book here
+                                  {marker.availability_status === 'available' ? 'Book here' : 'View hut reservation page'}
                               </a>
                           </>
                       )}

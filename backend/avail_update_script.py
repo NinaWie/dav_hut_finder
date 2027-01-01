@@ -33,6 +33,16 @@ def convert_non_int_to_zero(x: str) -> int:
     return val
 
 
+def calendar_places_or_unknown(value: str | int) -> int:
+    """Keep the calendar's closed/unbookable marker distinct from scrape errors."""
+    if value == "--":
+        return -2
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return -1
+
+
 # db login for database
 DB_LOGIN_PATH = "db_login.json"
 SKIP_NOT_IN_SYSTEM = True
@@ -161,9 +171,8 @@ for hut_id in range(1, 673):
 
     # update the database
     result_for_hut_tuple = [
-        (hut_id, date, int(places_avail), today_date)
+        (hut_id, date, calendar_places_or_unknown(places_avail), today_date)
         for date, places_avail in result_for_hut.items()
-        if isinstance(places_avail, int) or places_avail.isdigit()
     ]
     update_hut_availability(result_for_hut_tuple)
     successful_updates += 1
