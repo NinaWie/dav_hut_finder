@@ -242,10 +242,13 @@ class AvailabilityChecker:
             # Wait for the calendar to load
             try:
                 self.wait.until(EC.presence_of_all_elements_located((By.CLASS_NAME, "mat-calendar-body-cell-content")))
+                WebDriverWait(self.driver, 8, ignored_exceptions=(StaleElementReferenceException,)).until(
+                    lambda _: self.calendar_previews_loaded()
+                )
                 logger.debug("Calendar cells loaded")
             except TimeoutException:
-                logger.error(f"Calendar cells not found for month {month + 1}")
-                break
+                logger.error(f"Calendar bed counts did not load for month {month + 1}")
+                return avail_on_date, "Error: Calendar bed counts did not load"
 
             # Extract calendar data - re-fetch elements each time to avoid stale references
             try:
@@ -336,6 +339,15 @@ class AvailabilityChecker:
 
         logger.debug(f"Retrieved {len(avail_on_date)} dates from calendar")
         return avail_on_date, "Success"
+
+    def calendar_previews_loaded(self) -> bool:
+        """Wait for bed counts on all selectable days, not just the calendar grid."""
+        buttons = self.driver.find_elements(By.CSS_SELECTOR, "button.mat-calendar-body-cell")
+        return bool(buttons) and all(
+            button.find_elements(By.CSS_SELECTOR, ".custom-preview")
+            for button in buttons
+            if "mat-calendar-body-disabled" not in button.get_attribute("class")
+        )
 
     def wait_for_table_update(self, old_html: Any):
         """Wait until the table content changes compared to the previous iteration."""

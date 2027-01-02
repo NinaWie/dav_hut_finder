@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Polyline, Circle, useMapEvents } from 'react-leaflet';
+import React, { useRef, useEffect } from 'react';
+import { MapContainer, TileLayer, Marker, Popup, Polyline } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import icon from 'leaflet/dist/images/marker-icon.png';
@@ -15,35 +15,30 @@ let DefaultIcon = L.icon({
 
 L.Marker.prototype.options.icon = DefaultIcon;
 
-// Custom icon for the clicked marker (personIcon)
-const personIcon = new L.Icon({
-  iconUrl: '/hiking.png',  // Replace with your image URL or static file path
-  iconSize: [38, 38],  // Size of the icon
-  iconAnchor: [19, 38],  // Point of the icon which will correspond to marker's location
-  popupAnchor: [0, -38],  // Point from which the popup should open relative to the iconAnchor
-});
-
-const ClickableMap = ({ handleMapClick }) => {
-  useMapEvents({
-    click(e) {
-      handleMapClick(e.latlng);  // Trigger marker update on click
-    },
-  });
-
-  return null;
+const getMarkerColor = (placesAvail, minSpaces, status) => {
+  if (placesAvail == null) return 'blue';      // Availability was not requested
+  if (status === 'no_calendar' || status === 'not_bookable' || status === 'unknown') return 'grey';
+  if (placesAvail < 0) return 'grey';         // No data or unknown availability
+  const minimum = Number(minSpaces);
+  if (placesAvail >= minimum + 5) return 'green';
+  if (placesAvail >= minimum) return 'orange';
+  return 'red';
 };
 
-const getMarkerColor = (placesAvail, minSpaces) => {
-  if (placesAvail < 0) return 'grey';         // No data or unknown availability
-  if (placesAvail >= minSpaces + 5) return 'green';   // Plenty of spaces
-  if (placesAvail >= minSpaces) return 'orange';   // Limited availability
-  if (placesAvail < minSpaces) return 'red';       // full
-  return 'blue';                        // Fully booked or unavailable
+const getAvailabilityLabel = (marker) => {
+  switch (marker.availability_status) {
+    case 'no_calendar': return 'No calendar found on hut-reservation.org';
+    case 'not_bookable': return 'Not bookable online for this date (--)';
+    case 'booked_out': return 'Booked out (0 beds available)';
+    case 'unknown': return 'Availability unknown';
+    case 'available': return `${marker.places_avail} beds available`;
+    default: return marker.places_avail < 0 ? 'Availability unknown' : `${marker.places_avail} beds available`;
+  }
 };
 
 const createCustomMarker = (color) => {
   return new L.Icon({
-      iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-${color}.png`,
+      iconUrl: `/markers/marker-icon-${color}.png`,
       iconSize: [25, 41],  // Default Leaflet marker size
       iconAnchor: [12, 41],
       popupAnchor: [1, -34],
@@ -53,12 +48,17 @@ const createCustomMarker = (color) => {
 };
 
 
-const MapComponent = ({ markers, routes, handleMapClick, minSpaces, radiusKm }) => {
-  // Set default position for the personIcon on map load
-  const [markerPosition, setMarkerPosition] = useState({
-    lat: 47.170598236405986,
-    lng: 10.72265625,
-  });
+const MapComponent = ({ markers, routes, minSpaces }) => {
+  const minimum = Number(minSpaces);
+  const hasAvailability = markers.some(marker => marker.places_avail != null);
+  const legendItems = hasAvailability
+    ? [
+        { color: 'green', label: `${minimum + 5}+ beds available` },
+        { color: 'orange', label: `${minimum}–${minimum + 4} beds available` },
+        { color: 'red', label: minimum > 1 ? `Fewer than ${minimum} beds` : 'Booked out' },
+        { color: 'grey', label: 'Not bookable' },
+      ]
+    : [{ color: 'blue', label: 'Availability not checked' }];
 
   // Store refs to all polylines so we can update their styles
   const polylineRefs = useRef([]);
@@ -86,6 +86,7 @@ const MapComponent = ({ markers, routes, handleMapClick, minSpaces, radiusKm }) 
   };
 
   return (
+    <>
     <MapContainer center={[46.5, 10.5]} zoom={8} style={{ height: '100%', width: '100%' }}>
       <TileLayer
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -93,7 +94,7 @@ const MapComponent = ({ markers, routes, handleMapClick, minSpaces, radiusKm }) 
       />
 
       {markers.map((marker) => {
-          const markerColor = getMarkerColor(marker.places_avail, minSpaces);  // Define color logic
+          const markerColor = getMarkerColor(marker.places_avail, minSpaces, marker.availability_status);
           const customIcon = createCustomMarker(markerColor);
 
           return (
@@ -107,13 +108,11 @@ const MapComponent = ({ markers, routes, handleMapClick, minSpaces, radiusKm }) 
                       <br />
                       Höhe: {marker.altitude} meters
                       <br />
-                      Entfernung: {marker.distance} km
-                      <br />
                       Verein: {marker.verein}
                       {marker.places_avail !== undefined && (
                           <>
                               <br />
-                              Available Beds: {marker.places_avail < 0 ? 'N/A' : marker.places_avail}
+                              Availability: {getAvailabilityLabel(marker)}
                           </>
                       )}
                       {marker.link && (
@@ -125,7 +124,7 @@ const MapComponent = ({ markers, routes, handleMapClick, minSpaces, radiusKm }) 
                                   rel="noopener noreferrer"
                                   style={{ color: 'blue', textDecoration: 'underline' }}
                               >
-                                  Book here
+                                  {marker.availability_status === 'available' ? 'Book here' : 'View hut reservation page'}
                               </a>
                           </>
                       )}
@@ -134,20 +133,6 @@ const MapComponent = ({ markers, routes, handleMapClick, minSpaces, radiusKm }) 
               </Marker>
           );
       })}
-
-      {/* draw the search-radius circle */}
-      {markerPosition && radiusKm > 0 && (
-        <Circle
-          center={markerPosition}
-          radius={radiusKm * 1000}       // conversions to meters
-          pathOptions={{
-            color: '#3388ff',
-            weight: 2,
-            opacity: 0.5,
-            fillOpacity: 0.1,
-          }}
-        />
-      )}
 
       {routes.map((route, index) => (
         <Polyline
@@ -173,27 +158,18 @@ const MapComponent = ({ markers, routes, handleMapClick, minSpaces, radiusKm }) 
       ))}
 
 
-      {/* Render the personIcon at the clicked position */}
-      {markerPosition && (
-        <Marker position={markerPosition} icon={personIcon}>
-          <Popup>
-            <div>
-              <strong>Your selected location:</strong><br />
-              <strong>Latitude:</strong> {markerPosition.lat}<br />
-              <strong>Longitude:</strong> {markerPosition.lng}
-            </div>
-          </Popup>
-        </Marker>
-      )}
-
-      {/* Update marker position and handle click event */}
-      <ClickableMap
-        handleMapClick={(latlng) => {
-          setMarkerPosition(latlng);  // Set the position of the clicked marker
-          handleMapClick(latlng);  // Trigger marker update for coordinates
-        }}
-      />
     </MapContainer>
+    {markers.length > 0 && (
+      <aside className="map-legend" aria-label="Map pin colors">
+        {legendItems.map(({ color, label }) => (
+          <div className="map-legend-item" key={color}>
+            <img src={`/markers/marker-icon-${color}.png`} alt="" />
+            <span>{label}</span>
+          </div>
+        ))}
+      </aside>
+    )}
+    </>
   );
 };
 

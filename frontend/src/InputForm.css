@@ -36,3 +36,11 @@
   button {
     margin-top: 10px;
   }
+
+  .form-toolbar button {
+    margin-top: 0;
+  }
+
+  .multi-day-actions button {
+    margin-top: 0;
+  }

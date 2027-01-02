@@ -8,30 +8,34 @@ import {
   Tabs,
   Tab,
   CircularProgress,
+  IconButton,
+  Menu,
+  MenuItem,
   useMediaQuery,
   useTheme
 } from '@mui/material';
 import './InputForm.css';
-import { ExpandLess, ExpandMore, Info as InfoIcon } from '@mui/icons-material';
+import { EmojiPeople as EmojiPeopleIcon, ExpandLess, ExpandMore, Info as InfoIcon, Menu as MenuIcon } from '@mui/icons-material';
 import { Collapse, FormControlLabel, Checkbox, Tooltip } from '@mui/material';
 
 
-const InputForm = ({ formData, onSubmit, loading, tabIndex, handleTabChange, routes = [], downloadRoutesAsCSV, onOpenInfo }) => {
+const InputForm = ({ formData, onSubmit, loading, tabIndex, handleTabChange, routes = [], downloadRoutesAsCSV, onOpenInfo, onOpenAbout, onOpenPrivacy }) => {
   const [localFormData, setLocalFormData] = useState(formData);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  const isNarrowMobile = useMediaQuery('(max-width:360px)');
   const [expanded, setExpanded] = useState(true);
+  const [menuAnchorEl, setMenuAnchorEl] = useState(null);
 
   useEffect(() => {
     setLocalFormData(formData);
   }, [formData]);
 
   useEffect(() => {
-    const { startDate, endDate } = localFormData;
-    if (startDate && (!endDate || endDate < startDate)) {
-      setLocalFormData(prev => ({ ...prev, endDate: startDate }));
-    }
-  }, [localFormData.startDate]);
+    setLocalFormData(prev => prev.startDate && (!prev.endDate || prev.endDate < prev.startDate)
+      ? { ...prev, endDate: prev.startDate }
+      : prev);
+  }, [localFormData.startDate, localFormData.endDate]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -42,7 +46,6 @@ const InputForm = ({ formData, onSubmit, loading, tabIndex, handleTabChange, rou
     const [min, max] = newValue;
     setLocalFormData(prev => ({
       ...prev,
-      ...(name === 'distanceRange' ? { minDistance: min, maxDistance: max } : {}),
       ...(name === 'altitudeRange' ? { minAltitude: min, maxAltitude: max } : {}),
       ...(name === 'hutDistanceRange' ? { minHutDistance: min, maxHutDistance: max } : {}),
       ...(name === 'ascentRange' ? { minAscent: min, maxAscent: max } : {})
@@ -103,56 +106,61 @@ const InputForm = ({ formData, onSubmit, loading, tabIndex, handleTabChange, rou
       flexDirection="column"
       alignItems="center"
       p={isMobile ? 1 : 2}
-      sx={{ fontSize: isMobile ? '0.875rem' : '1rem' }}
+      sx={{ boxSizing: 'border-box', fontSize: isMobile ? '0.875rem' : '1rem' }}
     >
-      {/* Tab header row with arrow button */}
+      {/* Keep navigation and site links in one row. */}
       <Box
-        display="flex"
-        justifyContent="center"
+        className="form-toolbar"
+        display={isNarrowMobile ? 'grid' : 'flex'}
+        justifyContent={isMobile ? 'space-between' : 'center'}
         alignItems="center"
+        position="relative"
         width="100%"
         mb={1}
-  >      <Tabs
-        value={tabIndex}
-        onChange={handleTabChange}
-        textColor="primary"
-        indicatorColor="primary"
-        sx={{
-          bgcolor: 'background.paper',
-          minHeight: isMobile ? 32 : 48
-        }}
+        sx={{ gridTemplateColumns: isNarrowMobile ? '1fr auto' : undefined }}
       >
-        <Tab label="Single-Day" sx={{ minWidth: isMobile ? 80 : 120 }} />
-        <Tab label="Multi-Day" sx={{ minWidth: isMobile ? 80 : 120 }} />
-      </Tabs>
-      <Button
-        onClick={() => setExpanded(prev => !prev)}
-        sx={{
-          minWidth: 0,
-          ml: 1,
-          p: 0.5,
-          alignSelf: 'center'
-        }}
-      >
-        {expanded ? <ExpandLess /> : <ExpandMore />}
-      </Button>
-    </Box>
+        <Typography component="h1" variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, position: isMobile ? 'static' : 'absolute', left: 0, m: 0, fontSize: isMobile ? '1rem' : '1.25rem', fontWeight: 700, whiteSpace: 'nowrap', gridColumn: isNarrowMobile ? 1 : undefined, gridRow: isNarrowMobile ? 1 : undefined }}>
+          <EmojiPeopleIcon sx={{ fontSize: isMobile ? 20 : 26 }} aria-hidden="true" />
+          Alpmaniacs
+        </Typography>
+        <Box display="flex" alignItems="center" sx={{ minWidth: 0, gridColumn: isNarrowMobile ? '1 / -1' : undefined, gridRow: isNarrowMobile ? 2 : undefined, justifySelf: isNarrowMobile ? 'center' : undefined }}>
+          <Tabs
+            value={tabIndex}
+            onChange={handleTabChange}
+            textColor="primary"
+            indicatorColor="primary"
+            sx={{ bgcolor: 'background.paper', minHeight: isMobile ? 32 : 48 }}
+          >
+            <Tab label="Single-Day" sx={{ minWidth: isMobile ? 72 : 120, minHeight: isMobile ? 32 : 48, px: isMobile ? 0.5 : 2, fontSize: isMobile ? '0.7rem' : undefined }} />
+            <Tab label="Multi-Day" sx={{ minWidth: isMobile ? 72 : 120, minHeight: isMobile ? 32 : 48, px: isMobile ? 0.5 : 2, fontSize: isMobile ? '0.7rem' : undefined }} />
+          </Tabs>
+          <Tooltip title={expanded ? 'Collapse filters' : 'Expand filters'}>
+            <IconButton type="button" onClick={() => setExpanded(prev => !prev)} aria-label={expanded ? 'Collapse filters' : 'Expand filters'} size="small">
+              {expanded ? <ExpandLess /> : <ExpandMore />}
+            </IconButton>
+          </Tooltip>
+        </Box>
+        {isMobile ? (
+          <IconButton type="button" size="small" aria-label="Open menu" aria-controls={menuAnchorEl ? 'site-menu' : undefined} aria-haspopup="true" onClick={event => setMenuAnchorEl(event.currentTarget)} sx={{ gridColumn: isNarrowMobile ? 2 : undefined, gridRow: isNarrowMobile ? 1 : undefined, justifySelf: isNarrowMobile ? 'end' : undefined }}>
+            <MenuIcon />
+          </IconButton>
+        ) : (
+          <Box display="flex" alignItems="center" sx={{ position: 'absolute', right: 0 }}>
+            <Button type="button" onClick={onOpenAbout} size="small">About</Button>
+            <Button type="button" onClick={onOpenPrivacy} size="small">Privacy</Button>
+          </Box>
+        )}
+        <Menu id="site-menu" anchorEl={menuAnchorEl} open={Boolean(menuAnchorEl)} onClose={() => setMenuAnchorEl(null)}>
+          <MenuItem onClick={() => { setMenuAnchorEl(null); onOpenAbout(); }}>About</MenuItem>
+          <MenuItem onClick={() => { setMenuAnchorEl(null); onOpenPrivacy(); }}>Privacy</MenuItem>
+        </Menu>
+      </Box>
       <Collapse in={expanded} timeout="auto" unmountOnExit>
 
         {/* Single-Day Tab */}
         {tabIndex === 0 && (
           <Box width="100%" display="flex" justifyContent="center" p={isMobile ? 1 : 2}>
             <Box width="100%" maxWidth={isMobile ? '90%' : 600}>
-              <Typography gutterBottom align="center">
-                Distance from position: {localFormData.minDistance} km - {localFormData.maxDistance} km
-              </Typography>
-              <Slider
-                value={[parseFloat(localFormData.minDistance) || 0, parseFloat(localFormData.maxDistance) || 250]}
-                onChange={(e, v) => handleSliderChange(e, v, 'distanceRange')}
-                valueLabelDisplay="auto"
-                min={0}
-                max={500}
-              />
               <Typography gutterBottom align="center">
                 Hut altitude: {localFormData.minAltitude} m - {localFormData.maxAltitude} m
               </Typography>
@@ -242,22 +250,7 @@ const InputForm = ({ formData, onSubmit, loading, tabIndex, handleTabChange, rou
                   onChange={handleChange}
                   size="small"
                 />
-                <Box textAlign="center">
-                  <Tooltip title="Off by default: routes only use pairs of huts with an actual mapped hiking trail between them. Tick this to allow straight-line (beeline) distance instead, e.g. for routes crossing a glacier with no marked trail.">
-                    <FormControlLabel
-                      control={
-                        <Checkbox
-                          name="useBeelineDistance"
-                          checked={Boolean(localFormData.useBeelineDistance)}
-                          onChange={handleCheckboxChange}
-                          size="small"
-                        />
-                      }
-                      label="Use beeline distance"
-                    />
-                  </Tooltip>
-                </Box>
-                <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center', alignItems: 'center', flexWrap: 'nowrap' }}>
+                <Box className="multi-day-actions" sx={{ display: 'flex', gap: 0.5, justifyContent: 'center', alignItems: 'center', flexWrap: 'nowrap' }}>
                   <Button
                     type="submit"
                     value="multiDay"
@@ -265,6 +258,7 @@ const InputForm = ({ formData, onSubmit, loading, tabIndex, handleTabChange, rou
                     disabled={!isDateRangeValid() || loading}
                     startIcon={loading ? <CircularProgress size={isMobile ? 16 : 20} /> : null}
                     size="small"
+                    sx={{ whiteSpace: 'nowrap', px: isMobile ? 1 : 1.5 }}
                   >
                     Find Multi-Day Options
                   </Button>
@@ -281,17 +275,6 @@ const InputForm = ({ formData, onSubmit, loading, tabIndex, handleTabChange, rou
                 </Box>
               </Box>
               <Box flex={1}>
-                <Typography align="center" variant="body2">
-                  Distance from position: {localFormData.minDistance} km - {localFormData.maxDistance} km
-                </Typography>
-                <Slider
-                  value={[parseFloat(localFormData.minDistance) || 0, parseFloat(localFormData.maxDistance) || 250]}
-                  onChange={(e, v) => handleSliderChange(e, v, 'distanceRange')}
-                  valueLabelDisplay="auto"
-                  size="small"
-                  min={0}
-                  max={500}
-                />
                 <Typography align="center" variant="body2">
                   Hut altitude: {localFormData.minAltitude} m - {localFormData.maxAltitude} m
                 </Typography>
@@ -332,6 +315,22 @@ const InputForm = ({ formData, onSubmit, loading, tabIndex, handleTabChange, rou
                     />
                   </>
                 )}
+                <Box textAlign="center" mt={1}>
+                  <Tooltip title="Off by default: routes only use pairs of huts with an actual mapped hiking trail between them. Tick this to allow straight-line (beeline) distance instead, e.g. for routes crossing a glacier with no marked trail.">
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          name="useBeelineDistance"
+                          checked={Boolean(localFormData.useBeelineDistance)}
+                          onChange={handleCheckboxChange}
+                          size="small"
+                        />
+                      }
+                      label="Use beeline distance"
+                      sx={{ m: 0 }}
+                    />
+                  </Tooltip>
+                </Box>
                 {routes.length > 0 && (
                     <Button
                       variant="contained"
